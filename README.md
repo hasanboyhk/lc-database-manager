@@ -145,3 +145,7 @@ Lokal `python3 -m http.server` faqat statik preview uchun; API ishlashi uchun fr
 ## Litsenziya
 
 ⚠️ Litsenziya (`LICENSE`) loyiha egasi tomonidan hali tanlanmagan.
+
+## Production deploy
+
+Production uchun `Dockerfile`, `docker-compose.production.yml` va Nginx namunasi `deploy/` ichida bor. To‘liq ketma-ketlikni [deploy/README.md](deploy/README.md) dan ko‘ring. `.env` dagi maxfiy qiymatlar repoga qo‘shilmasin.

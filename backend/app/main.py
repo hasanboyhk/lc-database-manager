@@ -4,7 +4,9 @@ import os
 from collections.abc import Generator
 from typing import Any
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, HTTPException, status
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.requests import Request
 
 from .attendance.repository import PostgresAttendanceRepository
 from .attendance.router import get_attendance_service
@@ -99,11 +101,27 @@ def provide_superadmin_service(
 
 
 def create_app() -> FastAPI:
+    production = os.environ.get("APP_ENV", "development").strip().lower() == "production"
     app = FastAPI(
         title="Multi-Tenant Learning Center API",
-        docs_url="/docs",
+        docs_url=None if production else "/docs",
         redoc_url=None,
+        openapi_url=None if production else "/openapi.json",
     )
+
+    class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+        async def dispatch(self, request: Request, call_next):
+            response = await call_next(request)
+            response.headers.setdefault("X-Content-Type-Options", "nosniff")
+            response.headers.setdefault("X-Frame-Options", "DENY")
+            response.headers.setdefault("Referrer-Policy", "same-origin")
+            if production:
+                response.headers.setdefault(
+                    "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
+                )
+            return response
+
+    app.add_middleware(SecurityHeadersMiddleware)
 
     app.dependency_overrides[get_tenant_service] = provide_tenant_service
     app.dependency_overrides[get_auth_service] = provide_auth_service
@@ -125,6 +143,23 @@ def create_app() -> FastAPI:
     @app.get("/health", tags=["health"])
     def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.get("/ready", tags=["health"])
+    def readiness() -> dict[str, str]:
+        """Readiness probe: verifies that PostgreSQL accepts a short query."""
+        try:
+            import psycopg
+
+            with psycopg.connect(get_database_url(), connect_timeout=3) as conn:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT 1")
+                    cur.fetchone()
+        except Exception as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Database tayyor emas.",
+            ) from exc
+        return {"status": "ready"}
 
     return app
 
