@@ -606,9 +606,9 @@ def test_root_domain_onboarding_creates_tenant_and_admin(services) -> None:
 
 
 def test_http_tenant_isolation_and_auth_flows(monkeypatch: pytest.MonkeyPatch) -> None:
-    pytest.importorskip("fastapi")
-    pytest.importorskip("httpx")
-    from fastapi.testclient import TestClient
+    import asyncio
+
+    import httpx
 
     from backend.app.auth.router import get_auth_service
     from backend.app.main import create_app
@@ -631,109 +631,111 @@ def test_http_tenant_isolation_and_auth_flows(monkeypatch: pytest.MonkeyPatch) -
     app.dependency_overrides[get_tenant_service] = lambda: tenant_service
     app.dependency_overrides[get_auth_service] = lambda: auth_service
 
-    with TestClient(app) as client:
-        # 1. Root domainda markaz A va markaz B + birinchi admin yaratish
-        reg_a = client.post(
-            "/auth/register",
-            headers={"Host": TEST_BASE_DOMAIN},
-            json={
-                "slug": "alpha",
-                "tenant_name": "Alpha Center",
-                "username": "admin_alpha",
-                "password": "AlphaPassword!123",
-                "markaz_id": 99999,  # Soxta markaz_id e'tiborga olinmasligi kerak
-            },
-        )
-        assert reg_a.status_code == 201
-        tenant_a_id = reg_a.json()["tenant"]["id"]
-        assert reg_a.json()["user"]["markaz_id"] == tenant_a_id
-        assert tenant_a_id != 99999
-
-        reg_b = client.post(
-            "/auth/register",
-            headers={"Host": TEST_BASE_DOMAIN},
-            json={
-                "slug": "beta",
-                "tenant_name": "Beta Center",
-                "username": "admin_beta",
-                "password": "BetaPassword!123",
-            },
-        )
-        assert reg_b.status_code == 201
-        tenant_b_id = reg_b.json()["tenant"]["id"]
-
-        # 2. Subdomainda /auth/register rad etiladi
-        reg_sub = client.post(
-            "/auth/register",
-            headers={"Host": f"alpha.{TEST_BASE_DOMAIN}"},
-            json={
-                "slug": "gamma",
-                "tenant_name": "Gamma Center",
-                "username": "admin_gamma",
-                "password": "GammaPassword!123",
-            },
-        )
-        assert reg_sub.status_code == 400
-
-        # 3. POST /tenants ruxsatsiz va subdomendan rad etiladi
-        assert (
-            client.post(
-                "/tenants",
+    async def _run() -> None:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            # 1. Root domainda markaz A va markaz B + birinchi admin yaratish
+            reg_a = await client.post(
+                "/auth/register",
                 headers={"Host": TEST_BASE_DOMAIN},
-                json={"slug": "unauth", "name": "Unauth Center"},
-            ).status_code
-            == 403
-        )
-        assert (
-            client.post(
-                "/tenants",
-                headers={
-                    "Host": f"alpha.{TEST_BASE_DOMAIN}",
-                    "X-Platform-Admin-Key": "synthetic-platform-admin-key-32bytes",
+                json={
+                    "slug": "alpha",
+                    "tenant_name": "Alpha Center",
+                    "username": "admin_alpha",
+                    "password": "AlphaPassword!123",
+                    "markaz_id": 99999,  # Soxta markaz_id e'tiborga olinmasligi kerak
                 },
-                json={"slug": "sub-create", "name": "Sub Create"},
-            ).status_code
-            == 400
-        )
+            )
+            assert reg_a.status_code == 201
+            tenant_a_id = reg_a.json()["tenant"]["id"]
+            assert reg_a.json()["user"]["markaz_id"] == tenant_a_id
+            assert tenant_a_id != 99999
 
-        # 4. Markaz A login + body/query orqali yuborilgan soxta markaz_id ishlamaydi
-        login_a = client.post(
-            f"/auth/login?markaz_id={tenant_b_id}",
-            headers={"Host": f"alpha.{TEST_BASE_DOMAIN}"},
-            json={
-                "username": "admin_alpha",
-                "password": "AlphaPassword!123",
-                "markaz_id": tenant_b_id,
-            },
-        )
-        assert login_a.status_code == 200
-        assert login_a.json()["markaz_id"] == tenant_a_id
-        set_cookie = login_a.headers.get("set-cookie", "").lower()
-        assert "httponly" in set_cookie
-        assert "secure" in set_cookie
-        assert "samesite=lax" in set_cookie
-        assert "domain=" not in set_cookie
-        session_cookie = login_a.cookies.get("osson_session")
-        assert session_cookie
+            reg_b = await client.post(
+                "/auth/register",
+                headers={"Host": TEST_BASE_DOMAIN},
+                json={
+                    "slug": "beta",
+                    "tenant_name": "Beta Center",
+                    "username": "admin_beta",
+                    "password": "BetaPassword!123",
+                },
+            )
+            assert reg_b.status_code == 201
+            tenant_b_id = reg_b.json()["tenant"]["id"]
 
-        # 5. Markaz A sessiyasi Markaz B Host da rad etiladi (403)
-        cookie_header = f"osson_session={session_cookie}"
-        cross_me = client.get(
-            "/auth/me",
-            headers={"Host": f"beta.{TEST_BASE_DOMAIN}", "Cookie": cookie_header},
-        )
-        assert cross_me.status_code == 403
+            # 2. Subdomainda /auth/register rad etiladi
+            reg_sub = await client.post(
+                "/auth/register",
+                headers={"Host": f"alpha.{TEST_BASE_DOMAIN}"},
+                json={
+                    "slug": "gamma",
+                    "tenant_name": "Gamma Center",
+                    "username": "admin_gamma",
+                    "password": "GammaPassword!123",
+                },
+            )
+            assert reg_sub.status_code == 400
 
-        cross_users = client.get(
-            f"/auth/users?markaz_id={tenant_a_id}",
-            headers={"Host": f"beta.{TEST_BASE_DOMAIN}", "Cookie": cookie_header},
-        )
-        assert cross_users.status_code == 403
+            # 3. POST /tenants ruxsatsiz va subdomendan rad etiladi
+            assert (
+                await client.post(
+                    "/tenants",
+                    headers={"Host": TEST_BASE_DOMAIN},
+                    json={"slug": "unauth", "name": "Unauth Center"},
+                )
+            ).status_code == 403
+            assert (
+                await client.post(
+                    "/tenants",
+                    headers={
+                        "Host": f"alpha.{TEST_BASE_DOMAIN}",
+                        "X-Platform-Admin-Key": "synthetic-platform-admin-key-32bytes",
+                    },
+                    json={"slug": "sub-create", "name": "Sub Create"},
+                )
+            ).status_code == 400
 
-        # 6. Markaz A o'z Host da faqat o'z foydalanuvchisini ko'radi
-        own_users = client.get(
-            f"/auth/users?markaz_id={tenant_b_id}",
-            headers={"Host": f"alpha.{TEST_BASE_DOMAIN}", "Cookie": cookie_header},
-        )
-        assert own_users.status_code == 200
-        assert [u["markaz_id"] for u in own_users.json()] == [tenant_a_id]
+            # 4. Markaz A login + body/query orqali yuborilgan soxta markaz_id ishlamaydi
+            login_a = await client.post(
+                f"/auth/login?markaz_id={tenant_b_id}",
+                headers={"Host": f"alpha.{TEST_BASE_DOMAIN}"},
+                json={
+                    "username": "admin_alpha",
+                    "password": "AlphaPassword!123",
+                    "markaz_id": tenant_b_id,
+                },
+            )
+            assert login_a.status_code == 200
+            assert login_a.json()["markaz_id"] == tenant_a_id
+            set_cookie = login_a.headers.get("set-cookie", "").lower()
+            assert "httponly" in set_cookie
+            assert "secure" in set_cookie
+            assert "samesite=lax" in set_cookie
+            assert "domain=" not in set_cookie
+            session_cookie = login_a.cookies.get("osson_session")
+            assert session_cookie
+
+            # 5. Markaz A sessiyasi Markaz B Host da rad etiladi (403)
+            cookie_header = f"osson_session={session_cookie}"
+            cross_me = await client.get(
+                "/auth/me",
+                headers={"Host": f"beta.{TEST_BASE_DOMAIN}", "Cookie": cookie_header},
+            )
+            assert cross_me.status_code == 403
+
+            cross_users = await client.get(
+                f"/auth/users?markaz_id={tenant_a_id}",
+                headers={"Host": f"beta.{TEST_BASE_DOMAIN}", "Cookie": cookie_header},
+            )
+            assert cross_users.status_code == 403
+
+            # 6. Markaz A o'z Host da faqat o'z foydalanuvchisini ko'radi
+            own_users = await client.get(
+                f"/auth/users?markaz_id={tenant_b_id}",
+                headers={"Host": f"alpha.{TEST_BASE_DOMAIN}", "Cookie": cookie_header},
+            )
+            assert own_users.status_code == 200
+            assert [u["markaz_id"] for u in own_users.json()] == [tenant_a_id]
+
+    asyncio.run(_run())

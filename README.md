@@ -74,12 +74,22 @@ API asosiy oqimlari:
 - `GET /auth/me` — joriy foydalanuvchi (sessiya boshqa markazga tegishli bo'lsa `403`).
 - `GET /auth/users` — faqat joriy markaz foydalanuvchilari (`markaz_admin` yoki `superadmin`).
 
-O'quvchilar (`students`) endpointlari (migratsiya: `backend/migrations/002_create_students.sql`, `main.py` ga hali ulanmagan):
+O'quvchilar (`students`) endpointlari (migratsiya: `backend/migrations/002_create_students.sql`, `main.py` ga ulangan):
 - `POST /students` — yangi o'quvchi yaratish (`markaz_admin`/`superadmin`, `markaz_id` faqat `Host`/sessiyadan olinadi).
 - `GET /students` — joriy markaz o'quvchilari ro'yxati (`markaz_admin`/`superadmin`/`oqituvchi`).
 - `GET /students/{student_id}` — joriy markaz o'quvchisini ID bo'yicha olish (`markaz_admin`/`superadmin`/`oqituvchi`).
 - `PATCH /students/{student_id}` — o'quvchi ma'lumotini yangilash (`markaz_admin`/`superadmin`).
 - `DELETE /students/{student_id}` — soft-delete (`is_active = FALSE`, `markaz_admin`/`superadmin`).
+
+Guruhlar (`groups`) endpointlari (migratsiya: `backend/migrations/003_create_groups.sql`, `main.py` ga ulangan):
+- `POST /groups` — yangi guruh yaratish (`markaz_admin`/`superadmin`, `markaz_id` faqat `Host`/sessiyadan olinadi).
+- `GET /groups` — joriy markaz guruhlari ro'yxati (`markaz_admin`/`superadmin`/`oqituvchi`).
+- `GET /groups/{group_id}` — joriy markaz guruhini ID bo'yicha olish.
+- `PATCH /groups/{group_id}` — guruhni yangilash (`markaz_admin`/`superadmin`).
+- `DELETE /groups/{group_id}` — soft-delete (`is_active = FALSE`, `markaz_admin`/`superadmin`).
+- `POST /groups/{group_id}/students/{student_id}` — o'quvchini guruhga qo'shish (DB composite FK bilan tenantlararo qo'shish taqiqlangan).
+- `DELETE /groups/{group_id}/students/{student_id}` — o'quvchini guruhdan chiqarish (`markaz_admin`/`superadmin`).
+- `GET /groups/{group_id}/students` — guruh o'quvchilari ro'yxati (`markaz_admin`/`superadmin`/`oqituvchi`).
 
 ## 5. Testlarni ishga tushirish
 

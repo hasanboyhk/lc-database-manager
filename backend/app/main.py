@@ -10,6 +10,14 @@ from .auth.repository import PostgresUserRepository
 from .auth.router import get_auth_service
 from .auth.router import router as auth_router
 from .auth.service import AuthService
+from .groups.repository import PostgresGroupRepository
+from .groups.router import get_group_service
+from .groups.router import router as groups_router
+from .groups.service import GroupService
+from .students.repository import PostgresStudentRepository
+from .students.router import get_student_service
+from .students.router import router as students_router
+from .students.service import StudentService
 from .tenants.repository import PostgresTenantRepository
 from .tenants.router import get_tenant_service
 from .tenants.router import router as tenants_router
@@ -48,6 +56,18 @@ def provide_auth_service(
     return AuthService(PostgresUserRepository(conn))
 
 
+def provide_student_service(
+    conn: Any = Depends(get_db_connection),
+) -> StudentService:
+    return StudentService(PostgresStudentRepository(conn))
+
+
+def provide_group_service(
+    conn: Any = Depends(get_db_connection),
+) -> GroupService:
+    return GroupService(PostgresGroupRepository(conn))
+
+
 def create_app() -> FastAPI:
     app = FastAPI(
         title="Multi-Tenant Learning Center API",
@@ -57,9 +77,13 @@ def create_app() -> FastAPI:
 
     app.dependency_overrides[get_tenant_service] = provide_tenant_service
     app.dependency_overrides[get_auth_service] = provide_auth_service
+    app.dependency_overrides[get_student_service] = provide_student_service
+    app.dependency_overrides[get_group_service] = provide_group_service
 
     app.include_router(tenants_router)
     app.include_router(auth_router)
+    app.include_router(students_router)
+    app.include_router(groups_router)
 
     @app.get("/health", tags=["health"])
     def health() -> dict[str, str]:

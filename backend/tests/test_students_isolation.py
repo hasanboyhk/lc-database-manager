@@ -5,13 +5,52 @@ Faqat sun'iy (fake) ma'lumotlar ishlatiladi.
 
 from __future__ import annotations
 
+import asyncio
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+import httpx
 import pytest
 from fastapi import FastAPI
-from fastapi.testclient import TestClient
+
+
+class TestClient:
+    """Thin sync wrapper around httpx.ASGITransport (avoids Starlette TestClient portal hangs)."""
+
+    __test__ = False
+
+    def __init__(self, app: FastAPI) -> None:
+        self._app = app
+
+    def __enter__(self) -> "TestClient":
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> bool:
+        return False
+
+    def request(self, method: str, url: str, **kwargs) -> httpx.Response:
+        async def _send() -> httpx.Response:
+            transport = httpx.ASGITransport(app=self._app)
+            async with httpx.AsyncClient(
+                transport=transport,
+                base_url="http://testserver",
+            ) as client:
+                return await client.request(method, url, **kwargs)
+
+        return asyncio.run(_send())
+
+    def get(self, url: str, **kwargs) -> httpx.Response:
+        return self.request("GET", url, **kwargs)
+
+    def post(self, url: str, **kwargs) -> httpx.Response:
+        return self.request("POST", url, **kwargs)
+
+    def patch(self, url: str, **kwargs) -> httpx.Response:
+        return self.request("PATCH", url, **kwargs)
+
+    def delete(self, url: str, **kwargs) -> httpx.Response:
+        return self.request("DELETE", url, **kwargs)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 if str(PROJECT_ROOT) not in sys.path:
@@ -575,3 +614,287 @@ def test_postgres_student_repository_mock_cursor_sql_params() -> None:
     assert "WHERE markaz_id = %s AND id = %s AND is_active = TRUE" in sql
     assert params == (11, 5)
     assert conn.committed == 1
+
+
+class InMemoryPostgresCursor:
+    """Minimal fake DB cursor handling the exact parameterized SQL of tenants/users/students."""
+
+    def __init__(self, db: "InMemoryPostgresConnection") -> None:
+        self._db = db
+        self._row = None
+        self._rows: list[tuple] = []
+
+    def __enter__(self) -> "InMemoryPostgresCursor":
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> bool:
+        return False
+
+    def execute(self, sql: str, params: tuple = ()) -> None:
+        normalized = " ".join(sql.split())
+        self._row = None
+        self._rows = []
+
+        if normalized.startswith("INSERT INTO tenants"):
+            slug, name = params
+            now = datetime.now(timezone.utc)
+            tid = self._db.next_tenant_id
+            self._db.next_tenant_id += 1
+            row = (tid, slug, name, True, now, now)
+            self._db.tenants[tid] = row
+            self._row = row
+        elif "FROM tenants WHERE slug = %s AND is_active = TRUE" in normalized:
+            slug = params[0]
+            self._row = next(
+                (r for r in self._db.tenants.values() if r[1] == slug and r[3]),
+                None,
+            )
+        elif "FROM tenants WHERE id = %s AND is_active = TRUE" in normalized:
+            tid = params[0]
+            r = self._db.tenants.get(tid)
+            self._row = r if r and r[3] else None
+        elif normalized.startswith("INSERT INTO users"):
+            markaz_id, username, email, password_hash, role = params
+            now = datetime.now(timezone.utc)
+            uid = self._db.next_user_id
+            self._db.next_user_id += 1
+            row = (uid, markaz_id, username, password_hash, role, email, 0, None, True, now, now)
+            self._db.users[uid] = row
+            self._row = row
+        elif "FROM users WHERE markaz_id = %s AND username = %s" in normalized:
+            markaz_id, username = params
+            self._row = next(
+                (r for r in self._db.users.values() if r[1] == markaz_id and r[2] == username),
+                None,
+            )
+        elif "FROM users WHERE markaz_id = %s AND id = %s" in normalized:
+            markaz_id, uid = params
+            r = self._db.users.get(uid)
+            self._row = r if r and r[1] == markaz_id else None
+        elif normalized.startswith("INSERT INTO students"):
+            markaz_id, first_name, last_name, phone = params
+            now = datetime.now(timezone.utc)
+            sid = self._db.next_student_id
+            self._db.next_student_id += 1
+            row = (sid, markaz_id, first_name, last_name, phone, True, now, now)
+            self._db.students[sid] = row
+            self._row = row
+        elif "FROM students WHERE markaz_id = %s AND is_active = TRUE" in normalized:
+            markaz_id = params[0]
+            self._rows = [
+                r for r in self._db.students.values() if r[1] == markaz_id and r[5]
+            ]
+        elif "FROM students WHERE markaz_id = %s ORDER BY id ASC" in normalized:
+            markaz_id = params[0]
+            self._rows = [r for r in self._db.students.values() if r[1] == markaz_id]
+        elif "FROM students WHERE markaz_id = %s AND id = %s" in normalized:
+            markaz_id, sid = params
+            r = self._db.students.get(sid)
+            self._row = r if r and r[1] == markaz_id else None
+        elif normalized.startswith("UPDATE students SET first_name = COALESCE"):
+            first_name, last_name, phone, is_active, markaz_id, sid = params
+            r = self._db.students.get(sid)
+            if r and r[1] == markaz_id:
+                updated = (
+                    r[0],
+                    r[1],
+                    first_name if first_name is not None else r[2],
+                    last_name if last_name is not None else r[3],
+                    phone if phone is not None else r[4],
+                    is_active if is_active is not None else r[5],
+                    r[6],
+                    datetime.now(timezone.utc),
+                )
+                self._db.students[sid] = updated
+                self._row = updated
+        elif normalized.startswith("UPDATE students SET is_active = FALSE"):
+            markaz_id, sid = params
+            r = self._db.students.get(sid)
+            if r and r[1] == markaz_id and r[5]:
+                self._db.students[sid] = (
+                    r[0], r[1], r[2], r[3], r[4], False, r[6], datetime.now(timezone.utc)
+                )
+                self._row = (sid,)
+        else:
+            raise AssertionError(f"Unexpected SQL in fake DB: {normalized}")
+
+    def fetchone(self):
+        return self._row
+
+    def fetchall(self):
+        return list(self._rows)
+
+
+class InMemoryPostgresConnection:
+    def __init__(self) -> None:
+        self.tenants: dict[int, tuple] = {}
+        self.users: dict[int, tuple] = {}
+        self.students: dict[int, tuple] = {}
+        self.next_tenant_id = 1
+        self.next_user_id = 1
+        self.next_student_id = 1
+
+    def cursor(self) -> InMemoryPostgresCursor:
+        return InMemoryPostgresCursor(self)
+
+    def commit(self) -> None:
+        return None
+
+
+def test_production_create_app_wiring_students_isolation(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Test real backend.app.main:create_app() wiring with only get_db_connection overridden."""
+    from backend.app.main import create_app, get_db_connection
+
+    monkeypatch.setenv("BASE_DOMAIN", TEST_BASE_DOMAIN)
+    monkeypatch.setenv("SECRET_KEY", TEST_SECRET_KEY)
+    monkeypatch.setenv("SESSION_COOKIE_SECURE", "true")
+    monkeypatch.setenv("BCRYPT_ROUNDS", "4")
+
+    fake_db = InMemoryPostgresConnection()
+
+    def override_db_connection():
+        yield fake_db
+
+    app = create_app()
+    app.dependency_overrides[get_db_connection] = override_db_connection
+
+    with TestClient(app) as client:
+        # Health check
+        assert client.get("/health").status_code == 200
+
+        # Root-domain onboarding for Markaz A and Markaz B
+        reg_a = client.post(
+            "/auth/register",
+            headers={"Host": TEST_BASE_DOMAIN},
+            json={
+                "slug": "alpha",
+                "tenant_name": "Alpha LC",
+                "username": "admin_a",
+                "password": "AlphaPassword!123",
+            },
+        )
+        assert reg_a.status_code == 201
+        tid_a = reg_a.json()["tenant"]["id"]
+
+        reg_b = client.post(
+            "/auth/register",
+            headers={"Host": TEST_BASE_DOMAIN},
+            json={
+                "slug": "beta",
+                "tenant_name": "Beta LC",
+                "username": "admin_b",
+                "password": "BetaPassword!123",
+            },
+        )
+        assert reg_b.status_code == 201
+        tid_b = reg_b.json()["tenant"]["id"]
+
+        # Login both admins via Host header
+        login_a = client.post(
+            "/auth/login",
+            headers={"Host": f"alpha.{TEST_BASE_DOMAIN}"},
+            json={"username": "admin_a", "password": "AlphaPassword!123"},
+        )
+        assert login_a.status_code == 200
+        tok_a = login_a.cookies.get("osson_session")
+
+        login_b = client.post(
+            "/auth/login",
+            headers={"Host": f"beta.{TEST_BASE_DOMAIN}"},
+            json={"username": "admin_b", "password": "BetaPassword!123"},
+        )
+        assert login_b.status_code == 200
+        tok_b = login_b.cookies.get("osson_session")
+
+        # Create student in Markaz A while attempting fake markaz_id in body, query, and header
+        create_a = client.post(
+            f"/students?markaz_id={tid_b}",
+            headers={
+                "Host": f"alpha.{TEST_BASE_DOMAIN}",
+                "Cookie": f"osson_session={tok_a}",
+                "X-Markaz-Id": str(tid_b),
+            },
+            json={
+                "first_name": "Ali",
+                "last_name": "Alpha",
+                "phone": "+998901234567",
+                "markaz_id": tid_b,
+            },
+        )
+        assert create_a.status_code == 201
+        assert create_a.json()["markaz_id"] == tid_a
+        student_a_id = create_a.json()["id"]
+
+        # Create student in Markaz B
+        create_b = client.post(
+            "/students",
+            headers={
+                "Host": f"beta.{TEST_BASE_DOMAIN}",
+                "Cookie": f"osson_session={tok_b}",
+            },
+            json={
+                "first_name": "Vali",
+                "last_name": "Beta",
+                "phone": "+998909876543",
+            },
+        )
+        assert create_b.status_code == 201
+        student_b_id = create_b.json()["id"]
+
+        # Markaz A sees only Markaz A student even with fake query/header markaz_id
+        list_a = client.get(
+            f"/students?markaz_id={tid_b}",
+            headers={
+                "Host": f"alpha.{TEST_BASE_DOMAIN}",
+                "Cookie": f"osson_session={tok_a}",
+                "X-Markaz-Id": str(tid_b),
+            },
+        )
+        assert list_a.status_code == 200
+        assert [s["id"] for s in list_a.json()] == [student_a_id]
+
+        # Markaz A cannot read Markaz B student by ID (404)
+        assert (
+            client.get(
+                f"/students/{student_b_id}",
+                headers={
+                    "Host": f"alpha.{TEST_BASE_DOMAIN}",
+                    "Cookie": f"osson_session={tok_a}",
+                },
+            ).status_code
+            == 404
+        )
+
+        # Markaz A session on Markaz B Host is rejected (403)
+        assert (
+            client.get(
+                f"/students/{student_b_id}",
+                headers={
+                    "Host": f"beta.{TEST_BASE_DOMAIN}",
+                    "Cookie": f"osson_session={tok_a}",
+                },
+            ).status_code
+            == 403
+        )
+
+        # Soft-delete via production wiring
+        assert (
+            client.delete(
+                f"/students/{student_a_id}",
+                headers={
+                    "Host": f"alpha.{TEST_BASE_DOMAIN}",
+                    "Cookie": f"osson_session={tok_a}",
+                },
+            ).status_code
+            == 204
+        )
+        assert (
+            client.get(
+                "/students",
+                headers={
+                    "Host": f"alpha.{TEST_BASE_DOMAIN}",
+                    "Cookie": f"osson_session={tok_a}",
+                },
+            ).json()
+            == []
+        )
