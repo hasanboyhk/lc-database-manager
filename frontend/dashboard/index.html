@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Osson markaz dashboardi"><title>Dashboard — Osson</title>
+  <link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="#dashboard"><span class="brand-mark">o</span> osson</a>
+      <nav class="nav" aria-label="Asosiy navigatsiya">
+        <a href="#dashboard" data-section-link="dashboard"><span class="nav-icon">⌂</span> Umumiy ko‘rinish</a>
+        <a href="#students" data-section-link="students"><span class="nav-icon">♙</span> O‘quvchilar</a>
+        <a href="#groups" data-section-link="groups"><span class="nav-icon">◇</span> Guruhlar</a>
+        <a href="#payments" data-section-link="payments"><span class="nav-icon">₽</span> To‘lovlar</a>
+        <a href="#attendance" data-section-link="attendance"><span class="nav-icon">✓</span> Davomat</a>
+      </nav>
+      <div class="sidebar-footer">Osson platformasi<br>Markazingiz uchun yaratilgan.</div>
+    </aside>
+    <main class="main">
+      <header class="topbar"><button class="mobile-menu" id="mobile-menu" aria-label="Menyuni ochish">☰</button><h1 id="page-title">Umumiy ko‘rinish</h1><div class="topbar-right"><span class="tenant-pill" id="tenant-pill">Yuklanmoqda…</span><div class="avatar" id="user-avatar">—</div><button class="btn btn-secondary btn-small" id="logout-button">Chiqish</button></div></header>
+      <div class="content">
+        <div id="global-alert"></div>
+        <section class="section active" id="section-dashboard"><div class="section-heading"><div><h2>Assalomu alaykum, <span id="welcome-name">…</span>!</h2><p>Bugun markazingizdagi muhim ko‘rsatkichlar.</p></div></div><div class="cards" id="stats-cards"></div><div class="panel"><div class="panel-heading"><h3>Tezkor amallar</h3></div><div class="toolbar"><a href="#students" class="btn btn-primary">+ O‘quvchi qo‘shish</a><a href="#groups" class="btn btn-secondary">Guruh yaratish</a><a href="#attendance" class="btn btn-secondary">Davomatni belgilash</a></div></div></section>
+
+        <section class="section" id="section-students"><div class="section-heading"><div><h2>O‘quvchilar</h2><p>Markazingizdagi o‘quvchilar ro‘yxati.</p></div></div><div class="panel write-only" id="student-form-panel"><div class="panel-heading"><h3>Yangi o‘quvchi</h3></div><form id="student-form" class="form-grid"><div class="field"><label for="student-first">Ism</label><input id="student-first" required maxlength="100"></div><div class="field"><label for="student-last">Familiya</label><input id="student-last" required maxlength="100"></div><div class="field"><label for="student-phone">Telefon</label><input id="student-phone" required maxlength="20" placeholder="+998901234567"></div><div class="form-actions"><button class="btn btn-primary" type="submit">O‘quvchini saqlash</button></div></form></div><div class="panel"><div class="panel-heading"><h3>Ro‘yxat</h3><button class="btn btn-secondary btn-small" id="refresh-students">↻ Yangilash</button></div><div class="table-wrap" id="students-table"></div></div></section>
+
+        <section class="section" id="section-groups"><div class="section-heading"><div><h2>Guruhlar</h2><p>Guruhlar va ularning tarkibini boshqaring.</p></div></div><div class="panel write-only" id="group-form-panel"><div class="panel-heading"><h3>Yangi guruh</h3></div><form id="group-form" class="form-grid"><div class="field"><label for="group-name">Guruh nomi</label><input id="group-name" required maxlength="120" placeholder="IELTS Beginner"></div><div class="field wide"><label for="group-description">Tavsif</label><input id="group-description" maxlength="1000" placeholder="Dushanba / Chorshanba, 18:00"></div><div class="form-actions"><button class="btn btn-primary" type="submit">Guruhni saqlash</button></div></form></div><div class="panel"><div class="panel-heading"><h3>Guruhlar ro‘yxati</h3><button class="btn btn-secondary btn-small" id="refresh-groups">↻ Yangilash</button></div><div class="table-wrap" id="groups-table"></div></div><div class="panel write-only" id="member-form-panel"><div class="panel-heading"><h3>O‘quvchini guruhga qo‘shish</h3></div><form id="member-form" class="form-grid"><div class="field"><label for="member-group">Guruh</label><select id="member-group" required></select></div><div class="field"><label for="member-student">O‘quvchi</label><select id="member-student" required></select></div><div class="form-actions"><button class="btn btn-primary" type="submit">Qo‘shish</button></div></form></div></section>
+
+        <section class="section" id="section-payments"><div class="section-heading"><div><h2>To‘lovlar</h2><p>Markaz to‘lovlari holatini kuzating.</p></div></div><div class="panel write-only" id="payment-form-panel"><div class="panel-heading"><h3>Yangi to‘lov</h3></div><form id="payment-form" class="form-grid"><div class="field"><label for="payment-student">O‘quvchi</label><select id="payment-student" required></select></div><div class="field"><label for="payment-amount">Summa</label><input id="payment-amount" type="number" min="0.01" step="0.01" required></div><div class="field"><label for="payment-currency">Valyuta</label><select id="payment-currency"><option>UZS</option><option>USD</option><option>EUR</option></select></div><div class="field"><label for="payment-status">Holat</label><select id="payment-status"><option value="paid">To‘langan</option><option value="pending">Kutilmoqda</option></select></div><div class="field wide"><label for="payment-note">Izoh</label><input id="payment-note" maxlength="1000"></div><div class="form-actions"><button class="btn btn-primary" type="submit">To‘lovni saqlash</button></div></form></div><div class="panel"><div class="panel-heading"><h3>To‘lovlar tarixi</h3><button class="btn btn-secondary btn-small" id="refresh-payments">↻ Yangilash</button></div><div class="table-wrap" id="payments-table"></div></div></section>
+
+        <section class="section" id="section-attendance"><div class="section-heading"><div><h2>Davomat</h2><p>Har bir guruhdagi davomatni belgilang.</p></div></div><div class="panel write-only" id="attendance-form-panel"><div class="panel-heading"><h3>Davomat belgilash</h3></div><form id="attendance-form" class="form-grid"><div class="field"><label for="attendance-group">Guruh</label><select id="attendance-group" required></select></div><div class="field"><label for="attendance-student">O‘quvchi</label><select id="attendance-student" required></select></div><div class="field"><label for="attendance-date">Sana</label><input id="attendance-date" type="date" required></div><div class="field"><label for="attendance-status">Holat</label><select id="attendance-status"><option value="present">Keldi</option><option value="absent">Kelmadi</option><option value="late">Kechikdi</option><option value="excused">Sababli</option></select></div><div class="field wide"><label for="attendance-note">Izoh</label><input id="attendance-note" maxlength="1000"></div><div class="form-actions"><button class="btn btn-primary" type="submit">Davomatni saqlash</button></div></form></div><div class="panel"><div class="panel-heading"><h3>Davomat jurnali</h3><button class="btn btn-secondary btn-small" id="refresh-attendance">↻ Yangilash</button></div><div class="table-wrap" id="attendance-table"></div></div></section>
+      </div>
+    </main>
+  </div>
+  <script src="../assets/api.js"></script><script src="../assets/app.js"></script><script src="dashboard.js"></script>
+</body>
+</html>

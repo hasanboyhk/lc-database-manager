@@ -126,6 +126,22 @@ Superadmin va audit (`superadmin`, `audit_logs`) endpointlari (migratsiya: `back
 pytest -q
 ```
 
+## 6. Frontendni ishga tushirish
+
+Frontend vanilla HTML/CSS/JavaScript ko'rinishida `frontend/` ichida joylashgan:
+
+- `frontend/platform/` — root domen onboarding va superadmin kirishi;
+- `frontend/dashboard/` — tenant dashboardi: o'quvchilar, guruhlar, to'lovlar va davomat;
+- `frontend/assets/` — umumiy API client, UI yordamchilari va responsive CSS.
+
+Backend ishlayotgan paytda frontendni oddiy statik server orqali oching:
+
+```bash
+python3 -m http.server 8080 --directory frontend
+```
+
+Lokal `python3 -m http.server` faqat statik preview uchun; API ishlashi uchun frontend va backend bir xil origin ostida reverse proxy orqali berilishi yoki `window.APP_CONFIG.apiBase` hamda CORS alohida sozlanishi kerak. Haqiqiy deployda `platform/` root domen, `dashboard/` esa tenant subdomeni bilan reverse proxy orqali berilishi lozim. API chaqiruvlari joriy origin'ga nisbiy yuboriladi va autentifikatsiya cookie'lari `credentials: include` orqali ishlatiladi.
+
 ## Litsenziya
 
 ⚠️ Litsenziya (`LICENSE`) loyiha egasi tomonidan hali tanlanmagan.

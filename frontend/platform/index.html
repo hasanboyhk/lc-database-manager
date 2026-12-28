@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Osson — o‘quv markazingizni boshqarish platformasi">
+  <title>Osson — Platforma</title>
+  <link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+  <main class="auth-page" id="onboarding-view">
+    <section class="auth-art">
+      <a class="brand" href="/"><span class="brand-mark">o</span> osson</a>
+      <h1>Markazingizni xotirjam boshqaring.</h1>
+      <p>O‘quvchilar, guruhlar, to‘lovlar va davomat — bitta sodda, xavfsiz platformada.</p>
+      <div class="auth-features">
+        <span>✦ Har bir markaz uchun alohida makon</span>
+        <span>✦ Ma’lumotlar izolyatsiyasi va xavfsiz sessiya</span>
+        <span>✦ Kundalik ishlar uchun tezkor dashboard</span>
+      </div>
+    </section>
+    <section class="auth-card-wrap">
+      <div class="auth-card">
+        <div class="auth-tabs">
+          <button class="auth-tab active" data-auth-tab="register">Yangi markaz</button>
+          <button class="auth-tab" data-auth-tab="superadmin">Platforma admini</button>
+        </div>
+        <div id="auth-alert"></div>
+        <form class="auth-form active" id="register-form">
+          <div><h2>Markazingizni oching</h2><p>Bir necha daqiqada ishni boshlang.</p></div>
+          <div class="field"><label for="tenant-name">Markaz nomi</label><input id="tenant-name" required minlength="2" maxlength="255" placeholder="Masalan, Alpha Education"></div>
+          <div class="field"><label for="tenant-slug">Subdomen</label><input id="tenant-slug" required minlength="1" maxlength="63" pattern="[a-z0-9][a-z0-9-]*[a-z0-9]?" placeholder="alpha-education"><span class="hint">Kichik lotin harflari va tire. Masalan: alpha.osson.app</span></div>
+          <div class="field"><label for="owner-username">Sizning username’ingiz</label><input id="owner-username" required minlength="3" maxlength="100" autocomplete="username" placeholder="admin_alpha"></div>
+          <div class="field"><label for="owner-email">Email <span class="hint">(ixtiyoriy)</span></label><input id="owner-email" type="email" maxlength="255" autocomplete="email" placeholder="siz@example.com"></div>
+          <div class="field"><label for="owner-password">Parol</label><input id="owner-password" type="password" required minlength="8" maxlength="72" autocomplete="new-password" placeholder="Kamida 8 belgi"></div>
+          <button class="btn btn-primary" type="submit">Markazni yaratish →</button>
+          <span class="hint">Ro‘yxatdan o‘tish root domen orqali amalga oshiriladi. `markaz_id` mijozdan olinmaydi.</span>
+        </form>
+        <form class="auth-form" id="superadmin-form">
+          <div><h2>Platforma boshqaruvi</h2><p>Superadmin uchun root domen kirishi.</p></div>
+          <div class="field"><label for="superadmin-username">Username</label><input id="superadmin-username" required autocomplete="username"></div>
+          <div class="field"><label for="superadmin-password">Parol</label><input id="superadmin-password" type="password" required autocomplete="current-password"></div>
+          <div class="field" id="bootstrap-key-field"><label for="platform-key">Platform admin kaliti <span class="hint">(faqat birinchi sozlashda)</span></label><input id="platform-key" type="password" autocomplete="off"></div>
+          <div class="toolbar"><button class="btn btn-primary" type="submit">Kirish →</button><button class="btn btn-secondary" id="bootstrap-button" type="button">Birinchi adminni yaratish</button></div>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <main class="superadmin-panel" id="superadmin-view" hidden>
+    <div class="platform-top"><a class="brand" href="/"><span class="brand-mark">o</span> osson</a><button class="btn btn-secondary" id="superadmin-logout">Chiqish</button></div>
+    <div class="section-heading"><div><h2>Platforma nazorati</h2><p>Barcha markazlar bo‘yicha ko‘rinish va audit.</p></div></div>
+    <div id="superadmin-alert"></div>
+    <div class="superadmin-layout">
+      <div class="panel"><div class="panel-heading"><h3>Markazlar</h3><button class="btn btn-small btn-secondary" id="refresh-tenants">↻</button></div><div id="tenant-list" class="tenant-list"></div></div>
+      <div class="panel"><div class="panel-heading"><h3 id="tenant-detail-title">Markazni tanlang</h3></div><div id="tenant-detail" class="table-wrap"><div class="empty-state"><span class="empty-icon">⌁</span><strong>Markaz tanlanmagan</strong><span>Chap tomondan markazni tanlang.</span></div></div></div>
+    </div>
+  </main>
+  <script src="../assets/api.js"></script><script src="../assets/app.js"></script><script src="platform.js"></script>
+</body>
+</html>
