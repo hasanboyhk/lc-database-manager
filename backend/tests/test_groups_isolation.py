@@ -237,6 +237,63 @@ class InMemoryPostgresCursor:
                     if s and s[1] == markaz_id:
                         rows.append((m_id, g_id, s_id, s[2], s[3], s[4], s[5], joined_at))
             self._rows = rows
+        elif n.startswith("INSERT INTO payments"):
+            markaz_id, sid, amount, currency, paid_at, status_val, note = params
+            s = self._db.students.get(sid)
+            if not s or s[1] != markaz_id:
+                raise RuntimeError("Composite FK violation: cross-tenant payment blocked")
+            now = datetime.now(timezone.utc)
+            pid = self._db.next_payment_id
+            self._db.next_payment_id += 1
+            row = (pid, markaz_id, sid, amount, currency, paid_at, status_val, note, now, now)
+            self._db.payments[pid] = row
+            self._row = row
+        elif "FROM payments WHERE markaz_id = %s" in n:
+            markaz_id = params[0]
+            rows = [r for r in self._db.payments.values() if r[1] == markaz_id]
+            idx = 1
+            if "AND id = %s" in n:
+                pid = params[idx]
+                idx += 1
+                self._row = next((r for r in rows if r[0] == pid), None)
+            else:
+                if "AND student_id = %s" in n:
+                    sid = params[idx]
+                    idx += 1
+                    rows = [r for r in rows if r[2] == sid]
+                if "AND status = %s" in n:
+                    st = params[idx]
+                    idx += 1
+                    rows = [r for r in rows if r[6] == st]
+                elif "status <> 'cancelled'" in n:
+                    rows = [r for r in rows if r[6] != "cancelled"]
+                self._rows = rows
+        elif n.startswith("UPDATE payments SET amount = COALESCE"):
+            amount, currency, paid_at, status_val, note, markaz_id, pid = params
+            r = self._db.payments.get(pid)
+            if r and r[1] == markaz_id:
+                updated = (
+                    r[0],
+                    r[1],
+                    r[2],
+                    amount if amount is not None else r[3],
+                    currency if currency is not None else r[4],
+                    paid_at if paid_at is not None else r[5],
+                    status_val if status_val is not None else r[6],
+                    note if note is not None else r[7],
+                    r[8],
+                    datetime.now(timezone.utc),
+                )
+                self._db.payments[pid] = updated
+                self._row = updated
+        elif n.startswith("UPDATE payments SET status = 'cancelled'"):
+            markaz_id, pid = params
+            r = self._db.payments.get(pid)
+            if r and r[1] == markaz_id and r[6] != "cancelled":
+                self._db.payments[pid] = (
+                    r[0], r[1], r[2], r[3], r[4], r[5], "cancelled", r[7], r[8], datetime.now(timezone.utc)
+                )
+                self._row = (pid,)
         else:
             raise AssertionError(f"Unexpected SQL in fake DB: {n}")
 
@@ -254,10 +311,12 @@ class InMemoryPostgresConnection:
         self.students: dict[int, tuple] = {}
         self.groups: dict[int, tuple] = {}
         self.group_students: dict[tuple[int, int, int], datetime] = {}
+        self.payments: dict[int, tuple] = {}
         self.next_tenant_id = 1
         self.next_user_id = 1
         self.next_student_id = 1
         self.next_group_id = 1
+        self.next_payment_id = 1
 
     def cursor(self) -> InMemoryPostgresCursor:
         return InMemoryPostgresCursor(self)
@@ -634,3 +693,192 @@ def test_migration_contains_composite_fk_constraints() -> None:
     assert "REFERENCES groups (markaz_id, id)" in sql_text
     assert "FOREIGN KEY (markaz_id, student_id)" in sql_text
     assert "REFERENCES students (markaz_id, id)" in sql_text
+
+
+def test_payments_unauthenticated_return_401(prod_ctx) -> None:
+    with ASGIClient(prod_ctx["app"]) as client:
+        assert client.get("/payments", headers=_headers("alpha")).status_code == 401
+        assert (
+            client.post(
+                "/payments",
+                headers=_headers("alpha"),
+                json={"student_id": 1, "amount": "150000.00"},
+            ).status_code
+            == 401
+        )
+        assert client.get("/payments/1", headers=_headers("alpha")).status_code == 401
+        assert (
+            client.patch("/payments/1", headers=_headers("alpha"), json={"note": "x"}).status_code
+            == 401
+        )
+        assert client.delete("/payments/1", headers=_headers("alpha")).status_code == 401
+
+
+def test_payments_isolation_rbac_and_sqli(prod_ctx) -> None:
+    tid_a = prod_ctx["tid_a"]
+    tid_b = prod_ctx["tid_b"]
+    tok_admin_a = prod_ctx["tok_admin_a"]
+    tok_teacher_a = prod_ctx["tok_teacher_a"]
+    tok_pupil_a = prod_ctx["tok_pupil_a"]
+    tok_admin_b = prod_ctx["tok_admin_b"]
+    sqli_note = "note'); DROP TABLE payments; --"
+
+    with ASGIClient(prod_ctx["app"]) as client:
+        st_a = client.post(
+            "/students",
+            headers=_headers("alpha", tok_admin_a),
+            json={"first_name": "PayA", "last_name": "Test", "phone": "+998901000001"},
+        )
+        st_b = client.post(
+            "/students",
+            headers=_headers("beta", tok_admin_b),
+            json={"first_name": "PayB", "last_name": "Test", "phone": "+998901000002"},
+        )
+        sid_a = st_a.json()["id"]
+        sid_b = st_b.json()["id"]
+
+        # Markaz A cannot record a payment for Markaz B's student -> 404
+        assert (
+            client.post(
+                "/payments",
+                headers=_headers("alpha", tok_admin_a),
+                json={"student_id": sid_b, "amount": "200000.00"},
+            ).status_code
+            == 404
+        )
+
+        # Create payment in A with fake markaz_id in body/query/header + SQLi note
+        p_a = client.post(
+            f"/payments?markaz_id={tid_b}",
+            headers=_headers("alpha", tok_admin_a, {"X-Markaz-Id": str(tid_b)}),
+            json={
+                "student_id": sid_a,
+                "amount": "250000.50",
+                "currency": "UZS",
+                "note": sqli_note,
+                "markaz_id": tid_b,
+            },
+        )
+        assert p_a.status_code == 201
+        assert p_a.json()["markaz_id"] == tid_a
+        assert p_a.json()["note"] == sqli_note
+        pid_a = p_a.json()["id"]
+
+        # Create payment in B
+        p_b = client.post(
+            "/payments",
+            headers=_headers("beta", tok_admin_b),
+            json={"student_id": sid_b, "amount": "300000.00", "currency": "UZS"},
+        )
+        assert p_b.status_code == 201
+        pid_b = p_b.json()["id"]
+
+        # Markaz A sees only A payments even with fake query markaz_id=B
+        list_a = client.get(
+            f"/payments?markaz_id={tid_b}",
+            headers=_headers("alpha", tok_admin_a),
+        )
+        assert list_a.status_code == 200
+        assert [p["id"] for p in list_a.json()] == [pid_a]
+
+        # Markaz A cannot get/update/cancel Markaz B payment -> 404
+        assert client.get(f"/payments/{pid_b}", headers=_headers("alpha", tok_admin_a)).status_code == 404
+        assert (
+            client.patch(
+                f"/payments/{pid_b}",
+                headers=_headers("alpha", tok_admin_a),
+                json={"note": "hacked"},
+            ).status_code
+            == 404
+        )
+        assert client.delete(f"/payments/{pid_b}", headers=_headers("alpha", tok_admin_a)).status_code == 404
+
+        # Cross-tenant session rejected (403)
+        assert client.get("/payments", headers=_headers("beta", tok_admin_a)).status_code == 403
+
+        # RBAC: oqituvchi read-only, oquvchi forbidden
+        assert client.get("/payments", headers=_headers("alpha", tok_teacher_a)).status_code == 200
+        assert client.get(f"/payments/{pid_a}", headers=_headers("alpha", tok_teacher_a)).status_code == 200
+        assert (
+            client.post(
+                "/payments",
+                headers=_headers("alpha", tok_teacher_a),
+                json={"student_id": sid_a, "amount": "1000.00"},
+            ).status_code
+            == 403
+        )
+        assert client.get("/payments", headers=_headers("alpha", tok_pupil_a)).status_code == 403
+        assert client.get(f"/payments/{pid_a}", headers=_headers("alpha", tok_pupil_a)).status_code == 403
+
+        # Update and soft-cancel payment
+        upd = client.patch(
+            f"/payments/{pid_a}",
+            headers=_headers("alpha", tok_admin_a),
+            json={"amount": "260000.00"},
+        )
+        assert upd.status_code == 200
+        assert upd.json()["amount"] == "260000.00"
+        assert client.delete(f"/payments/{pid_a}", headers=_headers("alpha", tok_admin_a)).status_code == 204
+        assert client.get("/payments", headers=_headers("alpha", tok_admin_a)).json() == []
+        cancelled = client.get(
+            "/payments?include_cancelled=true",
+            headers=_headers("alpha", tok_admin_a),
+        )
+        assert cancelled.json()[0]["status"] == "cancelled"
+
+
+def test_postgres_payment_repository_mock_cursor_sql_params() -> None:
+    from decimal import Decimal
+
+    from backend.app.payments import PaymentStatus, PostgresPaymentRepository
+
+    now = datetime(2026, 12, 28, 12, 0, tzinfo=timezone.utc)
+    row = (12, 9, 5, Decimal("150000.00"), "UZS", now, "paid", "ok", now, now)
+    sqli = "x'; DROP TABLE payments; --"
+
+    cur = RecordingCursor(row=row)
+    conn = RecordingConnection(cur)
+    PostgresPaymentRepository(conn).create(
+        markaz_id=9,
+        student_id=5,
+        amount=Decimal("150000.00"),
+        currency="UZS",
+        paid_at=now,
+        status=PaymentStatus.PAID,
+        note=sqli,
+    )
+    sql, params = cur.calls[0]
+    assert "INSERT INTO payments" in sql
+    assert sqli not in sql
+    assert params[0] == 9 and params[1] == 5 and params[6] == sqli
+    assert conn.committed == 1
+
+    cur = RecordingCursor(rows=[row])
+    PostgresPaymentRepository(RecordingConnection(cur)).list_payments(markaz_id=9, student_id=5)
+    sql, params = cur.calls[0]
+    assert "WHERE markaz_id = %s AND student_id = %s" in sql
+    assert params == (9, 5)
+
+    cur = RecordingCursor(row=row)
+    PostgresPaymentRepository(RecordingConnection(cur)).get_by_id(markaz_id=9, payment_id=12)
+    sql, params = cur.calls[0]
+    assert "WHERE markaz_id = %s AND id = %s" in sql
+    assert params == (9, 12)
+
+    cur = RecordingCursor(row=row)
+    conn = RecordingConnection(cur)
+    PostgresPaymentRepository(conn).update(markaz_id=9, payment_id=12, note=sqli)
+    sql, params = cur.calls[0]
+    assert "WHERE markaz_id = %s AND id = %s" in sql
+    assert sqli not in sql
+    assert params[-2:] == (9, 12)
+    assert conn.committed == 1
+
+    cur = RecordingCursor(row=(12,))
+    conn = RecordingConnection(cur)
+    assert PostgresPaymentRepository(conn).cancel(markaz_id=9, payment_id=12) is True
+    sql, params = cur.calls[0]
+    assert "SET status = 'cancelled'" in sql
+    assert "WHERE markaz_id = %s AND id = %s AND status <> 'cancelled'" in sql
+    assert params == (9, 12)
+    assert conn.committed == 1

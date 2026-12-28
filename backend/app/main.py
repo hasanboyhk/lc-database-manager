@@ -14,6 +14,10 @@ from .groups.repository import PostgresGroupRepository
 from .groups.router import get_group_service
 from .groups.router import router as groups_router
 from .groups.service import GroupService
+from .payments.repository import PostgresPaymentRepository
+from .payments.router import get_payment_service
+from .payments.router import router as payments_router
+from .payments.service import PaymentService
 from .students.repository import PostgresStudentRepository
 from .students.router import get_student_service
 from .students.router import router as students_router
@@ -68,6 +72,12 @@ def provide_group_service(
     return GroupService(PostgresGroupRepository(conn))
 
 
+def provide_payment_service(
+    conn: Any = Depends(get_db_connection),
+) -> PaymentService:
+    return PaymentService(PostgresPaymentRepository(conn))
+
+
 def create_app() -> FastAPI:
     app = FastAPI(
         title="Multi-Tenant Learning Center API",
@@ -79,11 +89,13 @@ def create_app() -> FastAPI:
     app.dependency_overrides[get_auth_service] = provide_auth_service
     app.dependency_overrides[get_student_service] = provide_student_service
     app.dependency_overrides[get_group_service] = provide_group_service
+    app.dependency_overrides[get_payment_service] = provide_payment_service
 
     app.include_router(tenants_router)
     app.include_router(auth_router)
     app.include_router(students_router)
     app.include_router(groups_router)
+    app.include_router(payments_router)
 
     @app.get("/health", tags=["health"])
     def health() -> dict[str, str]:

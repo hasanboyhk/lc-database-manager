@@ -91,6 +91,13 @@ Guruhlar (`groups`) endpointlari (migratsiya: `backend/migrations/003_create_gro
 - `DELETE /groups/{group_id}/students/{student_id}` — o'quvchini guruhdan chiqarish (`markaz_admin`/`superadmin`).
 - `GET /groups/{group_id}/students` — guruh o'quvchilari ro'yxati (`markaz_admin`/`superadmin`/`oqituvchi`).
 
+To'lovlar (`payments`) endpointlari (migratsiya: `backend/migrations/004_create_payments.sql`, `main.py` ga ulangan):
+- `POST /payments` — yangi to'lov yozish (`markaz_admin`/`superadmin`, DB composite FK bilan tenantlararo yozish taqiqlangan).
+- `GET /payments` — joriy markaz to'lovlari ro'yxati (`markaz_admin`/`superadmin`/`oqituvchi`).
+- `GET /payments/{payment_id}` — joriy markaz to'lovini ID bo'yicha olish.
+- `PATCH /payments/{payment_id}` — to'lovni yangilash (`markaz_admin`/`superadmin`).
+- `DELETE /payments/{payment_id}` — soft-cancel (`status = 'cancelled'`, `markaz_admin`/`superadmin`).
+
 ## 5. Testlarni ishga tushirish
 
 ```bash
