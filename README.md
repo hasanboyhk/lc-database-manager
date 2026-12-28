@@ -15,6 +15,17 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
+Pin qilingan va tekshirilgan asosiy versiyalar (`requirements.txt`):
+- `fastapi==0.169.1`
+- `starlette==1.11.2`
+- `pydantic==2.14.4`
+- `psycopg[binary]==3.3.11`
+- `uvicorn[standard]==0.58.0`
+- `httpx==0.29.0`
+- `anyio==4.16.0`
+- `bcrypt==5.1.0`
+- `pytest==9.2.0`
+
 ## 2. Muhit o'zgaruvchilari (`.env`)
 
 `.env.example` dan nusxa oling va qiymatlarni to'ldiring (`.env` fayli Git'ga yuklanmaydi):

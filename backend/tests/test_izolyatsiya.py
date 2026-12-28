@@ -617,7 +617,7 @@ def test_http_tenant_isolation_and_auth_flows(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setenv("BASE_DOMAIN", TEST_BASE_DOMAIN)
     monkeypatch.setenv("SECRET_KEY", TEST_SECRET_KEY)
     monkeypatch.setenv("PLATFORM_ADMIN_KEY", "synthetic-platform-admin-key-32bytes")
-    monkeypatch.setenv("SESSION_COOKIE_SECURE", "false")
+    monkeypatch.setenv("SESSION_COOKIE_SECURE", "true")
 
     tenant_service = TenantService(FakeTenantRepository())
     auth_service = AuthService(
@@ -708,29 +708,32 @@ def test_http_tenant_isolation_and_auth_flows(monkeypatch: pytest.MonkeyPatch) -
         )
         assert login_a.status_code == 200
         assert login_a.json()["markaz_id"] == tenant_a_id
+        set_cookie = login_a.headers.get("set-cookie", "").lower()
+        assert "httponly" in set_cookie
+        assert "secure" in set_cookie
+        assert "samesite=lax" in set_cookie
+        assert "domain=" not in set_cookie
         session_cookie = login_a.cookies.get("osson_session")
         assert session_cookie
 
         # 5. Markaz A sessiyasi Markaz B Host da rad etiladi (403)
+        cookie_header = f"osson_session={session_cookie}"
         cross_me = client.get(
             "/auth/me",
-            headers={"Host": f"beta.{TEST_BASE_DOMAIN}"},
-            cookies={"osson_session": session_cookie},
+            headers={"Host": f"beta.{TEST_BASE_DOMAIN}", "Cookie": cookie_header},
         )
         assert cross_me.status_code == 403
 
         cross_users = client.get(
             f"/auth/users?markaz_id={tenant_a_id}",
-            headers={"Host": f"beta.{TEST_BASE_DOMAIN}"},
-            cookies={"osson_session": session_cookie},
+            headers={"Host": f"beta.{TEST_BASE_DOMAIN}", "Cookie": cookie_header},
         )
         assert cross_users.status_code == 403
 
         # 6. Markaz A o'z Host da faqat o'z foydalanuvchisini ko'radi
         own_users = client.get(
             f"/auth/users?markaz_id={tenant_b_id}",
-            headers={"Host": f"alpha.{TEST_BASE_DOMAIN}"},
-            cookies={"osson_session": session_cookie},
+            headers={"Host": f"alpha.{TEST_BASE_DOMAIN}", "Cookie": cookie_header},
         )
         assert own_users.status_code == 200
         assert [u["markaz_id"] for u in own_users.json()] == [tenant_a_id]
