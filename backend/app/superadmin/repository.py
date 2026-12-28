@@ -4,6 +4,7 @@ import json
 from typing import Any, Protocol
 
 from ..attendance.models import Attendance, AttendanceStatus
+from ..auth.repository import PlatformAdminRepository
 from ..groups.models import Group
 from ..payments.models import Payment, PaymentStatus
 from ..students.models import Student
@@ -52,7 +53,7 @@ class SuperadminRepository(Protocol):
         ...
 
 
-class PostgresSuperadminRepository:
+class PostgresSuperadminRepository(SuperadminRepository, PlatformAdminRepository):
     """Parameterized PostgreSQL repository for audited superadmin inspection."""
 
     def __init__(self, conn: Any) -> None:

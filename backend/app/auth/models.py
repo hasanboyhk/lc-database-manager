@@ -60,6 +60,21 @@ class User:
 
 
 @dataclass(frozen=True)
+class PlatformAdmin:
+    """Platform-level administrator, intentionally outside tenant users."""
+
+    id: int
+    username: str
+    password_hash: str
+    email: str | None = None
+    failed_login_attempts: int = 0
+    locked_until: datetime | None = None
+    is_active: bool = True
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+
+@dataclass(frozen=True)
 class SessionData:
     user_id: int
     markaz_id: int

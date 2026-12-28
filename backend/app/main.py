@@ -11,7 +11,7 @@ from .attendance.router import get_attendance_service
 from .attendance.router import router as attendance_router
 from .attendance.service import AttendanceService
 from .auth.repository import PostgresUserRepository
-from .auth.router import get_auth_service
+from .auth.router import get_auth_service, get_platform_admin_service
 from .auth.router import router as auth_router
 from .auth.service import AuthService
 from .groups.repository import PostgresGroupRepository
@@ -112,6 +112,7 @@ def create_app() -> FastAPI:
     app.dependency_overrides[get_payment_service] = provide_payment_service
     app.dependency_overrides[get_attendance_service] = provide_attendance_service
     app.dependency_overrides[get_superadmin_service] = provide_superadmin_service
+    app.dependency_overrides[get_platform_admin_service] = provide_superadmin_service
 
     app.include_router(tenants_router)
     app.include_router(auth_router)

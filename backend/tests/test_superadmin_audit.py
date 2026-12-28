@@ -22,12 +22,13 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from backend.app.auth import Role  # noqa: E402
+from backend.app.auth import PlatformAdmin, Role  # noqa: E402
 from backend.app.auth.router import SUPERADMIN_COOKIE_NAME  # noqa: E402
-from backend.app.auth.session import create_session_token  # noqa: E402
+from backend.app.auth.session import create_session_token, verify_session_token  # noqa: E402
 from backend.app.main import create_app, get_db_connection  # noqa: E402
 from backend.app.superadmin import sanitize_metadata  # noqa: E402
 from backend.app.superadmin.router import get_superadmin_session  # noqa: E402
+from backend.app.superadmin.service import SuperadminService  # noqa: E402
 
 TEST_BASE_DOMAIN = "example.test"
 TEST_SECRET_KEY = "synthetic-superadmin-test-secret-32bytes"
@@ -151,6 +152,36 @@ class FakeSuperadminDB:
         return None
 
 
+class FakePlatformAdminRepo:
+    def __init__(self) -> None:
+        self.admins: dict[int, PlatformAdmin] = {}
+        self.next_id = 1
+
+    def count_platform_admins(self) -> int:
+        return len(self.admins)
+
+    def create_platform_admin(self, *, username: str, password_hash: str, email=None):
+        admin = PlatformAdmin(
+            id=self.next_id,
+            username=username,
+            password_hash=password_hash,
+            email=email,
+            is_active=True,
+        )
+        self.admins[admin.id] = admin
+        self.next_id += 1
+        return admin
+
+    def get_platform_admin(self, *, username: str):
+        return next((a for a in self.admins.values() if a.username == username), None)
+
+    def record_failed_platform_login(self, *, admin_id: int, max_attempts: int, locked_until):
+        return self.admins.get(admin_id)
+
+    def reset_failed_platform_logins(self, *, admin_id: int) -> None:
+        return None
+
+
 def test_sanitize_metadata_strips_secrets() -> None:
     raw = {
         "count": 3,
@@ -189,6 +220,31 @@ def test_audit_migration_blocks_mutation() -> None:
     ).read_text(encoding="utf-8")
     assert "prevent_audit_log_mutation" in migration
     assert "BEFORE UPDATE OR DELETE ON audit_logs" in migration
+
+
+def test_platform_admin_bootstrap_and_login(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SECRET_KEY", TEST_SECRET_KEY)
+    service = SuperadminService(FakePlatformAdminRepo())
+
+    admin = service.bootstrap_platform_admin(
+        username="platform_owner",
+        password="StrongPlatformPass!123",
+        email="owner@example.test",
+    )
+    assert admin.password_hash != "StrongPlatformPass!123"
+    assert admin.password_hash.startswith("$2")
+
+    _, token = service.login_platform_admin(
+        username="platform_owner",
+        password="StrongPlatformPass!123",
+    )
+    session = verify_session_token(
+        token,
+        expected_markaz_id=0,
+        secret_key=TEST_SECRET_KEY,
+    )
+    assert session.role == Role.SUPERADMIN
+    assert session.user_id == admin.id
 
 
 def test_superadmin_access_isolation_and_mandatory_audit(monkeypatch: pytest.MonkeyPatch) -> None:

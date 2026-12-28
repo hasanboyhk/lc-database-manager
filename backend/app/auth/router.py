@@ -13,6 +13,7 @@ from ..tenants.router import (
     TenantResponse,
     get_current_tenant,
     get_tenant_service,
+    require_platform_admin,
     require_root_platform,
 )
 from ..tenants.service import TenantService
@@ -52,6 +53,21 @@ class LoginRequest(BaseModel):
     password: str = Field(min_length=1, max_length=72)
 
 
+class PlatformAdminBootstrapRequest(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    username: str = Field(min_length=3, max_length=100)
+    password: str = Field(min_length=8, max_length=72)
+    email: str | None = Field(default=None, max_length=255)
+
+
+class PlatformAdminResponse(BaseModel):
+    id: int
+    username: str
+    email: str | None = None
+    is_active: bool
+
+
 class UserResponse(BaseModel):
     id: int
     markaz_id: int
@@ -80,6 +96,11 @@ def _to_user_response(user: User) -> UserResponse:
 def get_auth_service() -> AuthService:
     """Dependency placeholder wired by backend/app/main.py."""
     raise RuntimeError("AuthService dependency sozlanmagan.")
+
+
+def get_platform_admin_service():
+    """Dependency placeholder wired to SuperadminService by main.py."""
+    raise RuntimeError("SuperadminService dependency sozlanmagan.")
 
 
 def get_current_session(
@@ -190,6 +211,79 @@ def login(
         path="/",
     )
     return _to_user_response(user)
+
+
+@router.post(
+    "/superadmin/bootstrap",
+    response_model=PlatformAdminResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def bootstrap_superadmin(
+    payload: PlatformAdminBootstrapRequest,
+    response: Response,
+    _root: None = Depends(require_root_platform),
+    _platform_key: None = Depends(require_platform_admin),
+    service=Depends(get_platform_admin_service),
+) -> PlatformAdminResponse:
+    """Create the first platform admin once, protected by the platform key."""
+    from ..auth.models import UserAlreadyExistsError
+
+    try:
+        admin = service.bootstrap_platform_admin(
+            username=payload.username,
+            password=payload.password,
+            email=payload.email,
+        )
+    except (ValidationError, UserAlreadyExistsError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT
+            if isinstance(exc, UserAlreadyExistsError)
+            else status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
+    response.set_cookie(
+        key=SUPERADMIN_COOKIE_NAME,
+        value=service.login_platform_admin(
+            username=payload.username, password=payload.password
+        )[1],
+        max_age=get_session_ttl_seconds(),
+        httponly=True,
+        secure=get_cookie_secure(),
+        samesite="lax",
+        path="/",
+    )
+    return PlatformAdminResponse(id=admin.id, username=admin.username, email=admin.email, is_active=admin.is_active)
+
+
+@router.post("/superadmin/login", response_model=PlatformAdminResponse)
+def login_superadmin(
+    payload: LoginRequest,
+    request: Request,
+    response: Response,
+    _root: None = Depends(require_root_platform),
+    service=Depends(get_platform_admin_service),
+) -> PlatformAdminResponse:
+    """Root-domain login for the separate platform admin account."""
+    del request
+    try:
+        admin, token = service.login_platform_admin(
+            username=payload.username,
+            password=payload.password,
+        )
+    except AccountLockedError as exc:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)) from exc
+    except InvalidCredentialsError as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
+    response.set_cookie(
+        key=SUPERADMIN_COOKIE_NAME,
+        value=token,
+        max_age=get_session_ttl_seconds(),
+        httponly=True,
+        secure=get_cookie_secure(),
+        samesite="lax",
+        path="/",
+    )
+    return PlatformAdminResponse(id=admin.id, username=admin.username, email=admin.email, is_active=admin.is_active)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)

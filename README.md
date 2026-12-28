@@ -49,7 +49,7 @@ Qo'shimcha o'zgaruvchilar:
 
 ## 3. PostgreSQL migratsiyasi
 
-Ma'lumotlar bazasini tayyorlang va migratsiyalarni ketma-ket bajaring (`001`–`006`):
+Ma'lumotlar bazasini tayyorlang va migratsiyalarni ketma-ket bajaring (`001`–`007`):
 
 ```bash
 set -a && source .env && set +a
@@ -59,6 +59,7 @@ psql "$DATABASE_URL" -f backend/migrations/003_create_groups.sql
 psql "$DATABASE_URL" -f backend/migrations/004_create_payments.sql
 psql "$DATABASE_URL" -f backend/migrations/005_create_attendance.sql
 psql "$DATABASE_URL" -f backend/migrations/006_create_audit_logs.sql
+psql "$DATABASE_URL" -f backend/migrations/007_create_platform_admins.sql
 ```
 
 ## 4. Serverni ishga tushirish
@@ -110,6 +111,8 @@ Davomat (`attendance`) endpointlari (migratsiya: `backend/migrations/005_create_
 - `DELETE /attendance/{attendance_id}` — davomat yozuvini o'chirish (`markaz_admin`/`oqituvchi`/`superadmin`).
 
 Superadmin va audit (`superadmin`, `audit_logs`) endpointlari (migratsiya: `backend/migrations/006_create_audit_logs.sql`, faqat `BASE_DOMAIN` root domenda va alohida `osson_superadmin_session` cookie bilan):
+- `POST /auth/superadmin/bootstrap` — birinchi superadminni bir marta yaratish (`PLATFORM_ADMIN_KEY` talab qilinadi).
+- `POST /auth/superadmin/login` — alohida platforma admini login'i (root domenida).
 - `GET /superadmin/tenants` — barcha markazlar ro'yxati (audit yoziladi).
 - `GET /superadmin/tenants/{markaz_id}/students` — markaz o'quvchilari (audit yoziladi).
 - `GET /superadmin/tenants/{markaz_id}/groups` — markaz guruhlari (audit yoziladi).

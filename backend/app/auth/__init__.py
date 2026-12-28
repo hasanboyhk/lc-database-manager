@@ -8,11 +8,17 @@ from .models import (
     SessionData,
     SessionError,
     User,
+    PlatformAdmin,
     UserAlreadyExistsError,
     ValidationError,
 )
 from .password import hash_password, verify_password
-from .repository import PostgresUserRepository, UserRepository
+from .repository import (
+    PlatformAdminRepository,
+    PostgresPlatformAdminRepository,
+    PostgresUserRepository,
+    UserRepository,
+)
 from .service import AuthService
 from .session import create_session_token, verify_session_token
 
@@ -24,6 +30,9 @@ __all__ = [
     "ForbiddenError",
     "InvalidCredentialsError",
     "PostgresUserRepository",
+    "PostgresPlatformAdminRepository",
+    "PlatformAdmin",
+    "PlatformAdminRepository",
     "Role",
     "SessionData",
     "SessionError",
