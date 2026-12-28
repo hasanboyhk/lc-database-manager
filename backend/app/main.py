@@ -6,6 +6,10 @@ from typing import Any
 
 from fastapi import Depends, FastAPI
 
+from .attendance.repository import PostgresAttendanceRepository
+from .attendance.router import get_attendance_service
+from .attendance.router import router as attendance_router
+from .attendance.service import AttendanceService
 from .auth.repository import PostgresUserRepository
 from .auth.router import get_auth_service
 from .auth.router import router as auth_router
@@ -22,6 +26,10 @@ from .students.repository import PostgresStudentRepository
 from .students.router import get_student_service
 from .students.router import router as students_router
 from .students.service import StudentService
+from .superadmin.repository import PostgresSuperadminRepository
+from .superadmin.router import get_superadmin_service
+from .superadmin.router import router as superadmin_router
+from .superadmin.service import SuperadminService
 from .tenants.repository import PostgresTenantRepository
 from .tenants.router import get_tenant_service
 from .tenants.router import router as tenants_router
@@ -78,6 +86,18 @@ def provide_payment_service(
     return PaymentService(PostgresPaymentRepository(conn))
 
 
+def provide_attendance_service(
+    conn: Any = Depends(get_db_connection),
+) -> AttendanceService:
+    return AttendanceService(PostgresAttendanceRepository(conn))
+
+
+def provide_superadmin_service(
+    conn: Any = Depends(get_db_connection),
+) -> SuperadminService:
+    return SuperadminService(PostgresSuperadminRepository(conn))
+
+
 def create_app() -> FastAPI:
     app = FastAPI(
         title="Multi-Tenant Learning Center API",
@@ -90,12 +110,16 @@ def create_app() -> FastAPI:
     app.dependency_overrides[get_student_service] = provide_student_service
     app.dependency_overrides[get_group_service] = provide_group_service
     app.dependency_overrides[get_payment_service] = provide_payment_service
+    app.dependency_overrides[get_attendance_service] = provide_attendance_service
+    app.dependency_overrides[get_superadmin_service] = provide_superadmin_service
 
     app.include_router(tenants_router)
     app.include_router(auth_router)
     app.include_router(students_router)
     app.include_router(groups_router)
     app.include_router(payments_router)
+    app.include_router(attendance_router)
+    app.include_router(superadmin_router)
 
     @app.get("/health", tags=["health"])
     def health() -> dict[str, str]:

@@ -32,6 +32,7 @@ from .service import AuthService
 from .session import get_cookie_name, get_cookie_secure, get_session_ttl_seconds
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+SUPERADMIN_COOKIE_NAME = "osson_superadmin_session"
 
 
 class RegisterTenantRequest(BaseModel):
