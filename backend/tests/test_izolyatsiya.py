@@ -408,6 +408,7 @@ def test_postgres_user_repository_queries_include_markaz_id() -> None:
         "list_users",
         "record_failed_login",
         "reset_failed_logins",
+        "revoke_sessions",
     }
 
     for name, fn in methods.items():

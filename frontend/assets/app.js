@@ -45,8 +45,7 @@
   function tenantUrl(slug) {
     const host = window.location.hostname;
     const port = window.location.port ? `:${window.location.port}` : "";
-    const root = host.split(".").length > 1 ? host.split(".").slice(-2).join(".") : host;
-    return `${window.location.protocol}//${slug}.${root}${port}`;
+    return `${window.location.protocol}//${slug}.${host.replace(/^www\./, "")}${port}/dashboard/login.html`;
   }
 
   function showEmpty(target, message = "Hozircha ma’lumot yo‘q.") {

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kirish — Osson</title>
+  <link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+  <section class="auth-card-wrap" style="min-height:100vh">
+    <div class="auth-card">
+      <div id="auth-alert"></div>
+      <form class="auth-form active" id="login-form">
+        <div><h2>Markazga kirish</h2></div>
+        <div class="field"><label for="username">Username</label><input id="username" required autocomplete="username"></div>
+        <div class="field"><label for="password">Parol</label><input id="password" type="password" required maxlength="72" autocomplete="current-password"></div>
+        <button class="btn btn-primary" type="submit">Kirish</button>
+      </form>
+    </div>
+  </section>
+  <script src="../assets/api.js"></script><script src="../assets/app.js"></script><script src="login.js"></script>
+</body>
+</html>

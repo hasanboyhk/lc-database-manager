@@ -10,7 +10,7 @@ MIN_PASSWORD_LENGTH = 8
 
 
 def _get_bcrypt_rounds() -> int:
-    raw = os.environ.get("BCRYPT_ROUNDS", "12").strip()
+    raw = (os.environ.get("BCRYPT_ROUNDS") or "12").strip()
     try:
         rounds = int(raw)
     except ValueError as exc:

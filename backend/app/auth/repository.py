@@ -78,7 +78,7 @@ class PostgresUserRepository:
             INSERT INTO users (markaz_id, username, email, password_hash, role)
             VALUES (%s, %s, %s, %s, %s)
             RETURNING id, markaz_id, username, password_hash, role, email,
-                      failed_login_attempts, locked_until, is_active, created_at, updated_at
+                      failed_login_attempts, locked_until, is_active, created_at, updated_at, session_version
         """
         with self._conn.cursor() as cur:
             try:
@@ -99,7 +99,7 @@ class PostgresUserRepository:
     def get_user_by_username(self, *, markaz_id: int, username: str) -> User | None:
         sql = """
             SELECT id, markaz_id, username, password_hash, role, email,
-                   failed_login_attempts, locked_until, is_active, created_at, updated_at
+                   failed_login_attempts, locked_until, is_active, created_at, updated_at, session_version
             FROM users
             WHERE markaz_id = %s AND username = %s
         """
@@ -111,7 +111,7 @@ class PostgresUserRepository:
     def get_user_by_id(self, *, markaz_id: int, user_id: int) -> User | None:
         sql = """
             SELECT id, markaz_id, username, password_hash, role, email,
-                   failed_login_attempts, locked_until, is_active, created_at, updated_at
+                   failed_login_attempts, locked_until, is_active, created_at, updated_at, session_version
             FROM users
             WHERE markaz_id = %s AND id = %s
         """
@@ -123,7 +123,7 @@ class PostgresUserRepository:
     def list_users(self, *, markaz_id: int) -> list[User]:
         sql = """
             SELECT id, markaz_id, username, password_hash, role, email,
-                   failed_login_attempts, locked_until, is_active, created_at, updated_at
+                   failed_login_attempts, locked_until, is_active, created_at, updated_at, session_version
             FROM users
             WHERE markaz_id = %s
             ORDER BY id ASC
@@ -151,7 +151,7 @@ class PostgresUserRepository:
                 updated_at = NOW()
             WHERE markaz_id = %s AND id = %s
             RETURNING id, markaz_id, username, password_hash, role, email,
-                      failed_login_attempts, locked_until, is_active, created_at, updated_at
+                      failed_login_attempts, locked_until, is_active, created_at, updated_at, session_version
         """
         with self._conn.cursor() as cur:
             cur.execute(sql, (max_attempts, locked_until, markaz_id, user_id))
@@ -171,6 +171,15 @@ class PostgresUserRepository:
             cur.execute(sql, (markaz_id, user_id))
         self._conn.commit()
 
+    def revoke_sessions(self, *, markaz_id: int, user_id: int) -> None:
+        with self._conn.cursor() as cur:
+            cur.execute(
+                "UPDATE users SET session_version = session_version + 1 "
+                "WHERE markaz_id = %s AND id = %s",
+                (markaz_id, user_id),
+            )
+        self._conn.commit()
+
     @staticmethod
     def _row_to_user(row: Any) -> User:
         return User(
@@ -185,6 +194,7 @@ class PostgresUserRepository:
             is_active=bool(row[8]),
             created_at=row[9],
             updated_at=row[10],
+            session_version=int(row[11]) if len(row) > 11 else 0,
         )
 
 

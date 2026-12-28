@@ -76,5 +76,5 @@
     } catch (error) { alertBox($("#superadmin-alert"), error.message); }
   }
   $("#refresh-tenants").addEventListener("click", loadTenants);
-  $("#superadmin-logout").addEventListener("click", async () => { try { await api.post("/auth/logout"); } finally { window.location.reload(); } });
+  $("#superadmin-logout").addEventListener("click", async () => { try { await api.post("/auth/superadmin/logout"); } finally { window.location.reload(); } });
 })();

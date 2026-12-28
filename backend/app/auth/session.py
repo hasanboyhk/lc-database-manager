@@ -28,7 +28,7 @@ def get_cookie_name() -> str:
 
 
 def get_session_ttl_seconds() -> int:
-    raw = os.environ.get("SESSION_TTL_SECONDS", str(DEFAULT_TTL_SECONDS)).strip()
+    raw = (os.environ.get("SESSION_TTL_SECONDS") or str(DEFAULT_TTL_SECONDS)).strip()
     try:
         ttl = int(raw)
     except ValueError as exc:
@@ -69,6 +69,7 @@ def create_session_token(
     secret_key: str | None = None,
     ttl_seconds: int | None = None,
     now: int | None = None,
+    version: int = 0,
 ) -> str:
     """Create an HMAC-SHA256 signed session token bound to a specific markaz_id."""
     secret = secret_key if secret_key is not None else get_secret_key()
@@ -82,6 +83,7 @@ def create_session_token(
         "role": role.value if isinstance(role, Role) else str(role),
         "iat": issued_at,
         "exp": expires_at,
+        "ver": version,
     }
     payload_bytes = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
     payload_b64 = _b64url_encode(payload_bytes)
@@ -118,6 +120,7 @@ def verify_session_token(
         role = Role(payload["role"])
         issued_at = int(payload["iat"])
         expires_at = int(payload["exp"])
+        version = int(payload.get("ver", 0))
     except (ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
         raise SessionError("Sessiya ma'lumotlari buzilgan.") from exc
 
@@ -136,4 +139,5 @@ def verify_session_token(
         role=role,
         issued_at=issued_at,
         expires_at=expires_at,
+        version=version,
     )

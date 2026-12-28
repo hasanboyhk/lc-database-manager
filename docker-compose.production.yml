@@ -8,6 +8,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./backend/migrations:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 10s
@@ -26,6 +27,18 @@ services:
       db:
         condition: service_healthy
     expose: ["8000"]
+    networks: [internal]
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    environment:
+      BASE_DOMAIN: ${BASE_DOMAIN:?BASE_DOMAIN is required}
+    volumes:
+      - ./deploy/nginx.conf.example:/etc/nginx/templates/default.conf.template:ro
+      - ./frontend:/srv/lc-database-manager/frontend:ro
+    ports: ["80:80"]
+    depends_on: [app]
     networks: [internal]
 
 volumes:

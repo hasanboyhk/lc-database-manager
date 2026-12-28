@@ -57,6 +57,7 @@ class User:
     is_active: bool = True
     created_at: datetime | None = None
     updated_at: datetime | None = None
+    session_version: int = 0
 
 
 @dataclass(frozen=True)
@@ -81,3 +82,4 @@ class SessionData:
     role: Role
     issued_at: int
     expires_at: int
+    version: int = 0

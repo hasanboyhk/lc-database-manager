@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import re
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 from .models import (
@@ -11,6 +12,7 @@ from .models import (
     InvalidCredentialsError,
     Role,
     SessionData,
+    SessionError,
     User,
     UserAlreadyExistsError,
     ValidationError,
@@ -181,6 +183,7 @@ class AuthService:
             role=user.role,
             secret_key=self._secret_key,
             now=int(current_dt.timestamp()),
+            version=user.session_version,
         )
         return user, token
 
@@ -191,12 +194,27 @@ class AuthService:
         current_markaz_id: int,
         now: int | None = None,
     ) -> SessionData:
-        return verify_session_token(
+        session = verify_session_token(
             token,
             expected_markaz_id=current_markaz_id,
             secret_key=self._secret_key,
             now=now,
         )
+        user = self._repo.get_user_by_id(
+            markaz_id=current_markaz_id, user_id=session.user_id
+        )
+        if user is None or not user.is_active or user.session_version != session.version:
+            raise SessionError("Sessiya bekor qilingan. Qaytadan kiring.")
+        return replace(session, role=user.role)
+
+    def logout(self, *, token: str, current_markaz_id: int) -> None:
+        try:
+            session = self.authenticate_session(
+                token=token, current_markaz_id=current_markaz_id
+            )
+        except (SessionError, CrossTenantAccessError):
+            return
+        self._repo.revoke_sessions(markaz_id=current_markaz_id, user_id=session.user_id)
 
     def require_role(self, session: SessionData, allowed_roles: set[Role]) -> None:
         if session.role not in allowed_roles:

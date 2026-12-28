@@ -1,0 +1,4 @@
+BEGIN;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS session_version INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE attendance DROP CONSTRAINT IF EXISTS fk_attendance_group_student;
+COMMIT;

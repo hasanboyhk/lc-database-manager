@@ -1,10 +1,9 @@
 # Nusxa oling, BASE_DOMAIN qiymatini almashtiring va /etc/nginx/conf.d/ ichiga joylang.
 # TLS sertifikatlari Certbot yoki hosting provayderi orqali alohida sozlanadi.
 
-map $host $frontend_root {
-    default /srv/lc-database-manager/frontend/dashboard;
-    osson.app /srv/lc-database-manager/frontend/platform;
-    www.osson.app /srv/lc-database-manager/frontend/platform;
+map $host $home {
+    default /dashboard/;
+    ${BASE_DOMAIN} /platform/;
 }
 
 upstream lc_api {
@@ -13,10 +12,16 @@ upstream lc_api {
 
 server {
     listen 80;
-    server_name osson.app www.osson.app *.osson.app;
+    server_name www.${BASE_DOMAIN};
+    return 301 $scheme://${BASE_DOMAIN}$request_uri;
+}
+
+server {
+    listen 80;
+    server_name ${BASE_DOMAIN} *.${BASE_DOMAIN};
 
     # Production'da bu server block HTTPS'ga redirect qilinishi kerak.
-    root $frontend_root;
+    root /srv/lc-database-manager/frontend;
 
     location ~ ^/(auth|tenants|students|groups|payments|attendance|superadmin|health|ready)(/|$) {
         proxy_pass http://lc_api;
@@ -27,7 +32,11 @@ server {
         proxy_set_header X-Forwarded-Proto $scheme;
     }
 
+    location = / {
+        return 302 $home;
+    }
+
     location / {
-        try_files $uri $uri/ /index.html;
+        try_files $uri $uri/ =404;
     }
 }

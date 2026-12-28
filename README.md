@@ -16,11 +16,11 @@ pip install -r requirements.txt
 ```
 
 Pin qilingan va tekshirilgan asosiy versiyalar (`requirements.txt`):
-- `fastapi==0.115.6`
-- `pydantic==2.10.4`
+- `fastapi==0.169.1`
+- `pydantic==2.14.4`
 - `psycopg[binary]==3.3.11`
 - `uvicorn[standard]==0.34.0`
-- `httpx==0.28.1`
+- `httpx==0.29.0`
 - `anyio==4.8.0`
 - `bcrypt==5.1.0`
 - `pytest==9.2.0`

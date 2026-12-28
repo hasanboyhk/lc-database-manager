@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import os
+import time
+
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -127,6 +130,24 @@ def get_current_session(
         ) from exc
 
 
+def _limit_registrations(request: Request) -> None:
+    """Per-IP hourly limit (in memory: enough for a single app process)."""
+    limit = int(os.environ.get("REGISTER_LIMIT_PER_HOUR") or "5")
+    # X-Real-IP is set by Nginx; the app port must not be public.
+    ip = request.headers.get("x-real-ip") or (request.client.host if request.client else "")
+    hits = getattr(request.app.state, "register_hits", None)
+    if hits is None:
+        hits = request.app.state.register_hits = {}
+    now = time.monotonic()
+    recent = [t for t in hits.get(ip, []) if now - t < 3600]
+    if len(recent) >= limit:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Juda ko'p ro'yxatdan o'tish urinishi. Keyinroq qayta urinib ko'ring.",
+        )
+    hits[ip] = recent + [now]
+
+
 @router.post(
     "/register",
     response_model=RegisterTenantResponse,
@@ -143,6 +164,7 @@ def register(
 
     Any client-supplied markaz_id in body or query is ignored.
     """
+    _limit_registrations(request)
     host = request.headers.get("host", "")
     try:
         tenant, user = service.register_tenant_and_admin(
@@ -287,9 +309,31 @@ def login_superadmin(
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
-def logout(response: Response) -> None:
+def logout(
+    request: Request,
+    response: Response,
+    tenant: Tenant = Depends(get_current_tenant),
+    service: AuthService = Depends(get_auth_service),
+) -> None:
+    service.logout(
+        token=request.cookies.get(get_cookie_name(), ""),
+        current_markaz_id=tenant.id,
+    )
     response.delete_cookie(
         key=get_cookie_name(),
+        httponly=True,
+        secure=get_cookie_secure(),
+        samesite="lax",
+        path="/",
+    )
+
+
+@router.post("/superadmin/logout", status_code=status.HTTP_204_NO_CONTENT)
+def logout_superadmin(
+    response: Response, _root: None = Depends(require_root_platform)
+) -> None:
+    response.delete_cookie(
+        key=SUPERADMIN_COOKIE_NAME,
         httponly=True,
         secure=get_cookie_secure(),
         samesite="lax",
