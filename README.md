@@ -74,6 +74,13 @@ API asosiy oqimlari:
 - `GET /auth/me` — joriy foydalanuvchi (sessiya boshqa markazga tegishli bo'lsa `403`).
 - `GET /auth/users` — faqat joriy markaz foydalanuvchilari (`markaz_admin` yoki `superadmin`).
 
+O'quvchilar (`students`) endpointlari (migratsiya: `backend/migrations/002_create_students.sql`, `main.py` ga hali ulanmagan):
+- `POST /students` — yangi o'quvchi yaratish (`markaz_admin`/`superadmin`, `markaz_id` faqat `Host`/sessiyadan olinadi).
+- `GET /students` — joriy markaz o'quvchilari ro'yxati (`markaz_admin`/`superadmin`/`oqituvchi`).
+- `GET /students/{student_id}` — joriy markaz o'quvchisini ID bo'yicha olish (`markaz_admin`/`superadmin`/`oqituvchi`).
+- `PATCH /students/{student_id}` — o'quvchi ma'lumotini yangilash (`markaz_admin`/`superadmin`).
+- `DELETE /students/{student_id}` — soft-delete (`is_active = FALSE`, `markaz_admin`/`superadmin`).
+
 ## 5. Testlarni ishga tushirish
 
 ```bash
