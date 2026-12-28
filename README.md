@@ -1,0 +1,74 @@
+# Multi-Tenant Learning Center Platform (Backend)
+
+Ko'p markazli (multi-tenant) o'quv markazlarini boshqarish platformasi. Barcha markazlar bitta PostgreSQL bazasida saqlanadi va `markaz_id` ustuni hamda HTTP `Host` sarlavhasi orqali ajratiladi.
+
+## Talablar
+
+- Python 3.11+ (sinov muhiti: Python 3.13)
+- PostgreSQL
+
+## 1. Virtual muhit va kutubxonalar
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+## 2. Muhit o'zgaruvchilari (`.env`)
+
+`.env.example` dan nusxa oling va qiymatlarni to'ldiring (`.env` fayli Git'ga yuklanmaydi):
+
+```bash
+cp .env.example .env
+```
+
+Majburiy o'zgaruvchilar:
+- `BASE_DOMAIN` — asosiy platforma domeni (masalan `osson.app`, lokal testda `example.test`).
+- `DATABASE_URL` — PostgreSQL ulanish satri (`postgresql://USER:PASSWORD@HOST:5432/DBNAME`).
+- `SECRET_KEY` — sessiya tokenlarini imzolash uchun kamida 16 (tavsiya: 32+) belgili tasodifiy sir.
+- `PLATFORM_ADMIN_KEY` — `POST /tenants` endpointini himoyalash uchun kamida 16 belgili tasodifiy sir (`X-Platform-Admin-Key` sarlavhasi orqali yuboriladi).
+
+Qo'shimcha o'zgaruvchilar:
+- `SESSION_COOKIE_NAME` — standart: `osson_session`.
+- `SESSION_TTL_SECONDS` — standart: `43200` (12 soat).
+- `SESSION_COOKIE_SECURE` — standart: `true` (faqat lokal HTTP testlarda `false`).
+- `BCRYPT_ROUNDS` — standart: `12`.
+- `MAX_LOGIN_ATTEMPTS` — standart: `5`.
+- `LOGIN_LOCK_SECONDS` — standart: `900` (15 daqiqa).
+
+## 3. PostgreSQL migratsiyasi
+
+Ma'lumotlar bazasini tayyorlang va migratsiyani bajaring (`tenants` va `users` jadvallari):
+
+```bash
+set -a && source .env && set +a
+psql "$DATABASE_URL" -f backend/migrations/001_create_tenants_and_users.sql
+```
+
+## 4. Serverni ishga tushirish
+
+```bash
+set -a && source .env && set +a
+uvicorn backend.app.main:app --reload
+```
+
+API asosiy oqimlari:
+- `GET /health` — server holati.
+- `POST /auth/register` — faqat `BASE_DOMAIN` (root domen) da yangi markaz va birinchi `markaz_admin` foydalanuvchisini yaratadi. Mijoz yuborgan `markaz_id` e'tiborga olinmaydi.
+- `POST /tenants` — faqat `BASE_DOMAIN` da va to'g'ri `X-Platform-Admin-Key` sarlavhasi bilan markaz yaratish.
+- `GET /tenants/current` — `Host` sarlavhasi bo'yicha joriy markazni qaytaradi.
+- `POST /auth/login` — `Host` sarlavhasidagi markaz bo'yicha login va `HttpOnly` host-only cookie o'rnatish.
+- `POST /auth/logout` — sessiya cookie'sini o'chirish.
+- `GET /auth/me` — joriy foydalanuvchi (sessiya boshqa markazga tegishli bo'lsa `403`).
+- `GET /auth/users` — faqat joriy markaz foydalanuvchilari (`markaz_admin` yoki `superadmin`).
+
+## 5. Testlarni ishga tushirish
+
+```bash
+pytest -q
+```
+
+## Litsenziya
+
+⚠️ Litsenziya (`LICENSE`) loyiha egasi tomonidan hali tanlanmagan.

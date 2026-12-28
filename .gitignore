@@ -1,0 +1,27 @@
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Databases and dumps
+*.db
+*.sqlite
+*.sqlite3
+*.sql.gz
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Frontend / tooling
+node_modules/
+
+# OS / editor
+.DS_Store
+Thumbs.db

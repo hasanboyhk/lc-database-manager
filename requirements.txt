@@ -1,0 +1,7 @@
+fastapi
+pydantic
+psycopg[binary]
+uvicorn[standard]
+httpx
+bcrypt
+pytest
